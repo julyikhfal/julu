@@ -1,0 +1,234 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Akun admin studio yang diizinkan mengelola seluruh sesi sortir foto dan pengaturan tukang foto.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "StudioProfile": {
+      "title": "StudioProfile",
+      "description": "Pengaturan profil tukang foto dan kontak pengiriman milik admin studio.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studioName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "photographerName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "whatsappNumber": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "defaultQuota": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "studioName", "photographerName", "whatsappNumber", "defaultQuota", "updatedAt"]
+    },
+    "PhotoSession": {
+      "title": "PhotoSession",
+      "description": "Sesi sortir foto klien yang tersimpan rapi di Firestore.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clientName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "sessionTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "sourceType": {
+          "type": "string",
+          "enum": ["google-drive", "google-photos", "mixed", "sample"]
+        },
+        "sourceLink": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "maxQuota": {
+          "type": "integer"
+        },
+        "generalNotes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "active", "sent"]
+        },
+        "totalPhotos": {
+          "type": "integer"
+        },
+        "selectedCount": {
+          "type": "integer"
+        },
+        "printCount": {
+          "type": "integer"
+        },
+        "pickCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "clientName",
+        "sessionTitle",
+        "sourceType",
+        "maxQuota",
+        "status",
+        "totalPhotos",
+        "selectedCount",
+        "printCount",
+        "pickCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SessionPhoto": {
+      "title": "SessionPhoto",
+      "description": "Item foto klien beserta nama file asli, status sortir, dan catatan revisi.",
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "filename": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "sizeBytes": {
+          "type": "integer"
+        },
+        "source": {
+          "type": "string",
+          "enum": ["google-drive", "google-photos", "sample"]
+        },
+        "sourceUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["unreviewed", "pick", "print", "skip"]
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "orderIndex": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "sessionId",
+        "ownerId",
+        "filename",
+        "url",
+        "sizeBytes",
+        "source",
+        "status",
+        "note",
+        "orderIndex",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Daftar admin studio terverifikasi."
+    },
+    "/studioProfiles/{ownerId}": {
+      "schema": { "$ref": "#/entities/StudioProfile" },
+      "description": "Pengaturan kontak studio dan tukang foto milik admin."
+    },
+    "/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/PhotoSession" },
+      "description": "Sesi sortir foto klien yang disimpan oleh admin."
+    },
+    "/sessions/{sessionId}/photos/{photoId}": {
+      "schema": { "$ref": "#/entities/SessionPhoto" },
+      "description": "Daftar foto di dalam sesi beserta nama file asli dan status sortir."
+    }
+  }
+}

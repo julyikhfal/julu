@@ -1,0 +1,187 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == 'cetakfotooo17@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120)) &&
+        data.role == 'admin' &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidStudioProfile(data) {
+      return data.keys().hasAll(['ownerId', 'studioName', 'photographerName', 'whatsappNumber', 'defaultQuota', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'studioName', 'photographerName', 'whatsappNumber', 'email', 'defaultQuota', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        data.studioName is string && data.studioName.size() <= 120 &&
+        data.photographerName is string && data.photographerName.size() <= 120 &&
+        data.whatsappNumber is string && data.whatsappNumber.size() <= 30 &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 200)) &&
+        data.defaultQuota is int && data.defaultQuota >= 0 && data.defaultQuota <= 5000 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPhotoSession(data) {
+      return data.keys().hasAll([
+          'ownerId', 'clientName', 'sessionTitle', 'sourceType', 'maxQuota',
+          'status', 'totalPhotos', 'selectedCount', 'printCount', 'pickCount',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'clientName', 'sessionTitle', 'sourceType', 'sourceLink',
+          'maxQuota', 'generalNotes', 'status', 'totalPhotos', 'selectedCount',
+          'printCount', 'pickCount', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120 &&
+        data.sessionTitle is string && data.sessionTitle.size() >= 1 && data.sessionTitle.size() <= 160 &&
+        data.sourceType in ['google-drive', 'google-photos', 'mixed', 'sample'] &&
+        (!('sourceLink' in data) || (data.sourceLink is string && data.sourceLink.size() <= 600)) &&
+        data.maxQuota is int && data.maxQuota >= 0 && data.maxQuota <= 5000 &&
+        (!('generalNotes' in data) || (data.generalNotes is string && data.generalNotes.size() <= 1000)) &&
+        data.status in ['draft', 'active', 'sent'] &&
+        data.totalPhotos is int && data.totalPhotos >= 0 && data.totalPhotos <= 10000 &&
+        data.selectedCount is int && data.selectedCount >= 0 && data.selectedCount <= 10000 &&
+        data.printCount is int && data.printCount >= 0 && data.printCount <= 10000 &&
+        data.pickCount is int && data.pickCount >= 0 && data.pickCount <= 10000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSessionPhoto(data, sessionId) {
+      return data.keys().hasAll([
+          'sessionId', 'ownerId', 'filename', 'url', 'sizeBytes',
+          'source', 'status', 'note', 'orderIndex', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'sessionId', 'ownerId', 'filename', 'url', 'sizeBytes',
+          'source', 'sourceUrl', 'status', 'note', 'orderIndex', 'updatedAt'
+        ]) &&
+        isValidId(data.sessionId) &&
+        data.sessionId == sessionId &&
+        isValidId(data.ownerId) &&
+        data.filename is string && data.filename.size() >= 1 && data.filename.size() <= 240 &&
+        data.url is string && data.url.size() >= 1 && data.url.size() <= 1000 &&
+        data.sizeBytes is int && data.sizeBytes >= 0 &&
+        data.source in ['google-drive', 'google-photos', 'sample'] &&
+        (!('sourceUrl' in data) || (data.sourceUrl is string && data.sourceUrl.size() <= 1000)) &&
+        data.status in ['unreviewed', 'pick', 'print', 'skip'] &&
+        data.note is string && data.note.size() <= 500 &&
+        data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 10000 &&
+        data.updatedAt is timestamp;
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && isSignedIn() && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin() && resource.data.role == 'admin';
+      allow create: if isValidId(adminUid) && isAdmin() && isValidAdminUser(incoming()) &&
+        incoming().uid == adminUid && incoming().createdAt == request.time;
+      allow update: if isValidId(adminUid) && isAdmin() && isValidAdminUser(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'role']);
+      allow delete: if isValidId(adminUid) && isAdmin() && adminUid != request.auth.uid;
+    }
+
+    match /studioProfiles/{ownerId} {
+      allow get: if isValidId(ownerId) && isAdmin() && (
+        request.auth.uid == ownerId || (resource != null && existing().ownerId == ownerId)
+      );
+      allow list: if false;
+      allow create: if isValidId(ownerId) && isAdmin() && isValidStudioProfile(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        ownerId == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(ownerId) && isAdmin() && isValidStudioProfile(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'studioName', 'photographerName', 'whatsappNumber', 'email', 'defaultQuota', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /sessions/{sessionId} {
+      allow get: if isValidId(sessionId) && isAdmin() &&
+        (resource == null || resource.data.ownerId == request.auth.uid);
+      allow list: if isAdmin() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(sessionId) && isAdmin() && isValidPhotoSession(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(sessionId) && isAdmin() && isValidPhotoSession(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'clientName', 'sessionTitle', 'sourceType', 'sourceLink',
+          'maxQuota', 'generalNotes', 'status', 'totalPhotos',
+          'selectedCount', 'printCount', 'pickCount', 'updatedAt'
+        ]);
+      allow delete: if isValidId(sessionId) && isAdmin() && existing().ownerId == request.auth.uid;
+
+      match /photos/{photoId} {
+        allow get: if isValidId(sessionId) && isValidId(photoId) && isAdmin() &&
+          exists(/databases/$(database)/documents/sessions/$(sessionId)) &&
+          get(/databases/$(database)/documents/sessions/$(sessionId)).data.ownerId == request.auth.uid;
+        allow list: if isAdmin() &&
+          resource.data.ownerId == request.auth.uid &&
+          exists(/databases/$(database)/documents/sessions/$(sessionId)) &&
+          get(/databases/$(database)/documents/sessions/$(sessionId)).data.ownerId == request.auth.uid;
+        allow create: if isValidId(sessionId) && isValidId(photoId) && isAdmin() &&
+          isValidSessionPhoto(incoming(), sessionId) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().updatedAt == request.time &&
+          existsAfter(/databases/$(database)/documents/sessions/$(sessionId)) &&
+          getAfter(/databases/$(database)/documents/sessions/$(sessionId)).data.ownerId == incoming().ownerId;
+        allow update: if isValidId(sessionId) && isValidId(photoId) && isAdmin() &&
+          isValidSessionPhoto(incoming(), sessionId) &&
+          incoming().sessionId == existing().sessionId &&
+          incoming().ownerId == existing().ownerId &&
+          existing().ownerId == request.auth.uid &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/sessions/$(sessionId)) &&
+          get(/databases/$(database)/documents/sessions/$(sessionId)).data.ownerId == request.auth.uid &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'note', 'orderIndex', 'filename', 'updatedAt'
+          ]);
+        allow delete: if isValidId(sessionId) && isValidId(photoId) && isAdmin() &&
+          exists(/databases/$(database)/documents/sessions/$(sessionId)) &&
+          get(/databases/$(database)/documents/sessions/$(sessionId)).data.ownerId == request.auth.uid;
+      }
+    }
+  }
+}

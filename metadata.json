@@ -1,0 +1,8 @@
+{
+  "name": "Remix Fgb3 Photograph",
+  "description": "Aplikasi sortir foto klien dan kirim daftar nama file langsung ke tukang foto.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
